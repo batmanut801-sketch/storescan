@@ -59,12 +59,35 @@ export const DEFAULT_FILTERS: ListFilters = {
   basis: 'released',
   release: 'all',
   pricing: 'all',
+  hideAds: false,
 };
 
 const SAFARI_RE = /safari[^.\n]{0,40}(extension|content blocker|add-?on|web extension)|(extension|content blocker|add-?on)s?[^.\n]{0,30}safari/i;
 
 export function detectSafari(description: string): boolean {
   return SAFARI_RE.test(description);
+}
+
+// The iTunes Search API has no ad field. These patterns estimate ads from the listing text.
+// Paid apps are not flagged: a one-time purchase rarely comes with ads.
+const ADS_UPSELL_RE =
+  /\b(?:remove|removes|removing|get rid of)\s+(?:all\s+)?(?:the\s+)?(?:ads?|advertisements?)\b|\b(?:upgrade|subscribe|go|get|unlock|switch)\b[^.!?\n]{0,30}\bad[-\s]?free\b|\bad[-\s]?free\s+(?:version|upgrade|option|plan|tier|subscription)\b|\b(?:disable|turn off|hide|skip|block)\s+(?:all\s+)?(?:the\s+)?(?:ads?|advertisements?)\b|\bad\s*removal\b|\b(?:ads?|advertisements?)\s+remov(?:al|er)\b/i;
+const ADS_NEGATED_RE =
+  /\b(?:no|zero|without|free of|free from)\s+(?:(?:third[- ]party|banner|pop[- ]?up|intrusive|annoying|in[- ]app|video|rewarded)\s+){0,2}(?:ads?|advertisements?|advertising)\b|\b(?:never|not)\s+(?:show|shows|display|displays|include|includes|have|has|contain|contains|serve|serves|use|uses)\s+(?:any\s+)?(?:(?:third[- ]party|banner)\s+)?(?:ads?|advertisements?|advertising)\b|\b(?:ad|ads)[-\s]?free\b/gi;
+const ADS_SHOWN_RE =
+  /\bad[-\s]?supported\b|\bsupported by advertis(?:ing|ers?)\b|\bsupported by ads?\b|\bfunded by ads?\b|\bfree with ads?\b|\b(?:contains?|includes?|has|have|shows?|displays?|serves?|features?)\s+(?:some\s+|third[- ]party\s+|banner\s+|interstitial\s+|pop[- ]?up\s+|video\s+|rewarded\s+)?(?:ads?|advertisements?|advertising)\b|\bwith ads\b|\b(?:ads?|advertisements?|advertising)\s+(?:are|is|may be|will be|can be)\s+(?:shown|displayed|included|served|present|used)\b|\b(?:in[- ]app|third[- ]party)\s+(?:ads?|advertisements?|advertising)\b|\b(?:banner|interstitial|rewarded|video|pop[- ]?up)\s+(?:ads?|advertisements?)\b|\bwatch\s+(?:(?:a|an|the|short|a short)\s+)?(?:ad|advertisement|ads|advertisements)\b|\bwatch\s+(?:(?:a|an|the|short|a short)\s+)?video\s+to\s+(?:earn|unlock|continue|get|receive|claim|play)\b|\brewarded\s+(?:ads?|videos?|advertisements?)\b|\b(?:ads?|advertising)\s+(?:help|helps|keep|keeps|support|supports|fund|funds|allow|allows)\b[^.!?\n]{0,40}\bfree\b/i;
+
+/** Best-effort guess that a free app shows ads, using the listing text only. */
+export function detectLikelyAds(description: string, price: number): boolean {
+  if (price > 0) return false;
+  const text = description.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ');
+  if (ADS_UPSELL_RE.test(text)) return true;
+  return ADS_SHOWN_RE.test(text.replace(ADS_NEGATED_RE, ' '));
+}
+
+/** The saved flag, or an estimate from the listing when an older saved list has no flag. */
+export function hasLikelyAds(app: AppRecord): boolean {
+  return app.likelyAdSupported ?? detectLikelyAds(app.description, app.price);
 }
 
 interface RawApp {
@@ -88,7 +111,8 @@ interface RawApp {
 /** Turns one App Store lookup/search result into a record; null when it lacks the essentials. */
 export function parseApp(raw: RawApp, rank: number): AppRecord | null {
   if (!raw.trackId || !raw.trackName || !raw.releaseDate) return null;
-  const description = (raw.description ?? '').slice(0, 1500);
+  const rawDescription = raw.description ?? '';
+  const description = rawDescription.slice(0, 1500);
   const price = typeof raw.price === 'number' ? raw.price : 0;
   return {
     id: String(raw.trackId),
@@ -103,7 +127,8 @@ export function parseApp(raw: RawApp, rank: number): AppRecord | null {
     formattedPrice: raw.formattedPrice ?? (price > 0 ? `$${price.toFixed(2)}` : 'Free'),
     description,
     storeUrl: raw.trackViewUrl ?? `https://apps.apple.com/app/id${raw.trackId}`,
-    safari: detectSafari(raw.description ?? ''),
+    safari: detectSafari(rawDescription),
+    likelyAdSupported: detectLikelyAds(rawDescription, price),
     rating: typeof raw.averageUserRating === 'number' ? raw.averageUserRating : undefined,
     ratingCount: typeof raw.userRatingCount === 'number' ? raw.userRatingCount : 0,
     rank,
@@ -158,6 +183,7 @@ export function applyFilters(
   const out = apps.filter((a) => {
     if (category?.genreId && a.category !== category.label) return false;
     if (f.pricing !== 'all' && pricingOf(a) !== f.pricing) return false;
+    if (f.hideAds && hasLikelyAds(a)) return false;
     if (f.release !== 'all' && !matchesRelease(a, f.release, now)) return false;
     if (tokens.length > 0) {
       const hay = `${a.name} ${a.description} ${a.category} ${a.developer}`.toLowerCase();

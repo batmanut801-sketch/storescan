@@ -10,6 +10,7 @@ import {
   PRICING_OPTIONS,
   RELEASE_OPTIONS,
   formatDate,
+  hasLikelyAds,
   pricingLabel,
   releaseStatus,
   STATUS_LABEL,
@@ -58,7 +59,7 @@ const SORTS: { id: ListFilters['sort']; label: string }[] = [
   { id: 'oldest', label: 'Oldest to Newest' },
 ];
 
-export function FilterBar({ filters, onChange, showCategory }: { filters: ListFilters; onChange: (f: ListFilters) => void; showCategory: boolean }) {
+export function FilterBar({ filters, onChange, showCategory, showAdsFilter }: { filters: ListFilters; onChange: (f: ListFilters) => void; showCategory: boolean; showAdsFilter?: boolean }) {
   const [open, setOpen] = useState(false);
   const cat = CATEGORIES.find((c) => c.id === filters.categoryId) ?? CATEGORIES[0];
   const pricing = PRICING_OPTIONS.find((p) => p.id === filters.pricing) ?? PRICING_OPTIONS[0];
@@ -74,7 +75,13 @@ export function FilterBar({ filters, onChange, showCategory }: { filters: ListFi
           <Pill testID="filter-category" label={cat.label} chevron active={filters.categoryId !== 'all'} onPress={() => setOpen((o) => !o)} />
         )}
         <Pill testID="filter-pricing" label={pricing.label} chevron active={filters.pricing !== 'all'} tone="green" onPress={nextPricing} />
+        {showAdsFilter && (
+          <Pill testID="filter-no-ads" label="Hide apps with ads" active={filters.hideAds} onPress={() => set({ hideAds: !filters.hideAds })} />
+        )}
       </ScrollView>
+      {showAdsFilter && (
+        <Text style={s.adsNote} testID="ads-note">Ads are estimated from the listing text. The App Store does not provide ad data.</Text>
+      )}
       {open && showCategory && (
         <View style={s.dropdown}>
           {CATEGORIES.map((c) => (
@@ -213,6 +220,7 @@ export const AppRow = memo(function AppRow({ app, from }: { app: AppRecord; from
         <View style={s.badges}>
           {app.safari && <Badge text="Safari Add-on" color={Colors.oneTime} />}
           <PriceBadge app={app} />
+          {hasLikelyAds(app) && <Badge text="Likely Ads" color="" outline />}
         </View>
       </View>
     </Pressable>
@@ -251,6 +259,7 @@ const s = StyleSheet.create({
   filters: { gap: 8 },
   row: { flexGrow: 0, flexShrink: 0 },
   rowContent: { gap: 8, paddingRight: 16 },
+  adsNote: { fontFamily: Fonts.regular, fontSize: 11, lineHeight: 15, color: Colors.muted },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1 },
   pillText: { fontFamily: Fonts.semiBold, fontSize: 14, color: Colors.text },
   dropdown: { backgroundColor: Colors.surface, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
