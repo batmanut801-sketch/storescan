@@ -75,10 +75,12 @@ export function FilterBar({ filters, onChange, showCategory, showAdsFilter }: { 
           <Pill testID="filter-category" label={cat.label} chevron active={filters.categoryId !== 'all'} onPress={() => setOpen((o) => !o)} />
         )}
         <Pill testID="filter-pricing" label={pricing.label} chevron active={filters.pricing !== 'all'} tone="green" onPress={nextPricing} />
-        {showAdsFilter && (
-          <Pill testID="filter-no-ads" label="Hide apps with ads" active={filters.hideAds} onPress={() => set({ hideAds: !filters.hideAds })} />
-        )}
       </ScrollView>
+      {showAdsFilter && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.row} contentContainerStyle={s.rowContent}>
+          <Pill testID="filter-no-ads" label="Hide apps with ads" active={filters.hideAds} onPress={() => set({ hideAds: !filters.hideAds })} />
+        </ScrollView>
+      )}
       {showAdsFilter && (
         <Text style={s.adsNote} testID="ads-note">Ads are estimated from the listing text. The App Store does not provide ad data.</Text>
       )}

@@ -1,7 +1,8 @@
 import { applyFilters, detectLikelyAds, DEFAULT_FILTERS, hasLikelyAds, parseApp, releaseStatus } from '@/lib/apps';
 
 const day = 86_400_000;
-const iso = (d: number) => new Date(Date.now() - d * day).toISOString();
+const now = Date.now();
+const iso = (d: number) => new Date(now - d * day).toISOString();
 const mk = (id: number, rel: number, upd: number, price: number, genre = 'Utilities') =>
   parseApp({ trackId: id, trackName: `A${id}`, releaseDate: iso(rel), currentVersionReleaseDate: iso(upd), price, primaryGenreName: genre, description: 'Safari extension for blocking' }, id)!;
 
