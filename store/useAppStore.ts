@@ -2,7 +2,7 @@ import { persist } from 'zustand/middleware';
 import { createWithEqualityFn } from 'zustand/traditional';
 import { startFreshForEachAccount } from './account';
 import { appStorage, trackLoading, useStorageStatus } from './storage';
-import type { AppRecord, CacheEntry, Preferences, PrivacyEntry, PrivacyLabel } from './types';
+import type { AppRecord, CacheEntry, Preferences, PrivacyEntry, PrivacyFailure, PrivacyLabel } from './types';
 
 const MAX_CACHE = 14;
 
@@ -11,7 +11,7 @@ interface PreferencesSlice {
   cache: Record<string, CacheEntry>;
   saveList: (key: string, apps: AppRecord[]) => void;
   privacy: Record<string, PrivacyEntry>;
-  savePrivacy: (id: string, label: PrivacyLabel) => void;
+  savePrivacy: (id: string, label: PrivacyLabel, failure?: PrivacyFailure) => void;
   bookmarks: AppRecord[];
   toggleBookmark: (app: AppRecord) => void;
 }
@@ -32,11 +32,13 @@ export const useAppStore = createWithEqualityFn<AppStore>()(
       preferences: {},
       cache: {},
       privacy: {},
-      savePrivacy: (id, label) =>
+      savePrivacy: (id, label, failure) =>
         set((state) => {
           const prev = state.privacy[id];
           if (prev && prev.label === label && label !== 'unknown') return state;
-          return { privacy: { ...state.privacy, [id]: { label, checkedAt: Date.now() } } };
+          const entry: PrivacyEntry = { label, checkedAt: Date.now() };
+          if (label === 'unknown' && failure) entry.failure = failure;
+          return { privacy: { ...state.privacy, [id]: entry } };
         }),
       bookmarks: [],
       toggleBookmark: (app) =>

@@ -24,9 +24,14 @@ export interface AppRecord {
 /** Privacy label result from the app's App Store page; 'unknown' means the lookup failed or had no label. */
 export type PrivacyLabel = 'tracks' | 'linked' | 'none' | 'unknown';
 
+/** Why a privacy lookup failed. Shown in the filter note so failures are visible. */
+export type PrivacyFailure = 'blocked' | 'redirect' | 'timeout' | 'network' | 'http' | 'no-label';
+
 export interface PrivacyEntry {
   label: PrivacyLabel;
   checkedAt: number;
+  /** Failure reason code, saved when label is 'unknown'. */
+  failure?: PrivacyFailure;
 }
 
 export type SortKey = 'rank' | 'newest' | 'oldest';
