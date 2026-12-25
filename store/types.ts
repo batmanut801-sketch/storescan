@@ -21,6 +21,14 @@ export interface AppRecord {
   rank: number;
 }
 
+/** Privacy label result from the app's App Store page; 'unknown' means the lookup failed or had no label. */
+export type PrivacyLabel = 'tracks' | 'linked' | 'none' | 'unknown';
+
+export interface PrivacyEntry {
+  label: PrivacyLabel;
+  checkedAt: number;
+}
+
 export type SortKey = 'rank' | 'newest' | 'oldest';
 export type DateBasis = 'released' | 'updated';
 export type ReleaseFilter = 'all' | 'new' | 'new_updated' | 'older_updated';
