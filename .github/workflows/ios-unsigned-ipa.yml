@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Release tag to create or update'
         required: false
-        default: 'ipa-2'
+        default: 'ipa-3'
   push:
     branches: [main]
     paths:
@@ -108,7 +108,7 @@ jobs:
       - name: Upload Storescan.ipa to release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.inputs.tag || 'ipa-2' }}
+          TAG: ${{ github.event.inputs.tag || 'ipa-3' }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
