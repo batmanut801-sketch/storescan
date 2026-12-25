@@ -2,6 +2,11 @@ name: Build unsigned iOS IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create or update'
+        required: false
+        default: 'ipa-2'
   push:
     branches: [main]
     paths:
@@ -100,17 +105,18 @@ jobs:
           ls -lh Storescan.ipa
           unzip -l Storescan.ipa | sed -n '1,20p'
 
-      - name: Upload Storescan.ipa to release ipa-1
+      - name: Upload Storescan.ipa to release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || 'ipa-2' }}
         run: |
           set -euo pipefail
-          if gh release view ipa-1 >/dev/null 2>&1; then
-            gh release upload ipa-1 Storescan.ipa --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Storescan.ipa --clobber
           else
-            gh release create ipa-1 Storescan.ipa \
+            gh release create "$TAG" Storescan.ipa \
               --target "${{ github.sha }}" \
-              --title "Storescan ipa-1 (unsigned)" \
+              --title "Storescan $TAG (unsigned)" \
               --notes "Unsigned iOS build of Storescan. Download Storescan.ipa and sign it with your own signer before installing."
           fi
-          gh release view ipa-1 --json tagName,assets,url
+          gh release view "$TAG" --json tagName,assets,url
