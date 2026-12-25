@@ -1,4 +1,6 @@
-import { applyFilters, detectLikelyAds, DEFAULT_FILTERS, hasLikelyAds, parseApp, releaseStatus } from '@/lib/apps';
+import { AD_REASON_TEXT, adEstimate, applyFilters, detectLikelyAds, DEFAULT_FILTERS, hasLikelyAds, parseApp, releaseStatus } from '@/lib/apps';
+import { needsPrivacyLookup, privacyLabelFromHtml } from '@/lib/privacy';
+import type { PrivacyEntry } from '@/store/types';
 
 const day = 86_400_000;
 const now = Date.now();
@@ -52,4 +54,56 @@ test('hide ads filter works with the other filters', () => {
   const oldSaved = { ...withAds };
   delete oldSaved.likelyAdSupported;
   expect(hasLikelyAds(oldSaved)).toBe(true);
+});
+
+test('privacy labels map to an ad signal with a reason', () => {
+  expect(adEstimate(mk(1, 10, 10, 0), 'tracks')).toEqual({ likelyAds: true, reason: 'tracks', source: 'privacy' });
+  expect(adEstimate(mk(1, 10, 10, 2.99), 'linked')).toEqual({ likelyAds: true, reason: 'linked', source: 'privacy' });
+  expect(adEstimate(mk(1, 10, 10, 0), 'none')).toEqual({ likelyAds: false, source: 'privacy' });
+  expect(AD_REASON_TEXT).toEqual({ tracks: 'tracks you', linked: 'linked data', text: 'text says ads' });
+});
+
+test('failed privacy lookup uses listing text and marks the source unknown', () => {
+  const textAds = parseApp({ trackId: 1, trackName: 'Ads', releaseDate: iso(10), price: 0, description: 'Free with ads.' }, 0)!;
+  const clean = parseApp({ trackId: 2, trackName: 'Clean', releaseDate: iso(10), price: 0, description: 'No ads.' }, 0)!;
+  expect(adEstimate(textAds, 'unknown')).toEqual({ likelyAds: true, reason: 'text', source: 'unknown' });
+  expect(adEstimate(clean, 'unknown')).toEqual({ likelyAds: false, source: 'unknown' });
+  expect(adEstimate(textAds)).toEqual({ likelyAds: true, reason: 'text', source: 'text' });
+  expect(adEstimate(textAds, 'none').likelyAds).toBe(false);
+  expect(adEstimate(textAds, 'tracks').reason).toBe('tracks');
+});
+
+test('privacy label parsing and retry timing', () => {
+  expect(privacyLabelFromHtml('<div aria-label="Data Used to Track You"></div><div aria-label="Data Linked to You"></div>')).toBe('tracks');
+  expect(privacyLabelFromHtml('<div aria-label="Data Linked to You"></div><div aria-label="Data Not Linked to You"></div>')).toBe('linked');
+  expect(privacyLabelFromHtml('<div aria-label="Data Not Linked to You"></div>')).toBe('none');
+  expect(privacyLabelFromHtml('<div aria-label="Data Not Collected"></div>')).toBe('none');
+  expect(privacyLabelFromHtml('<p>Data Linked to You is in the description only</p>')).toBe('unknown');
+  expect(privacyLabelFromHtml('<p>No privacy label here</p>')).toBe('unknown');
+  const now = Date.now();
+  expect(needsPrivacyLookup(undefined, now)).toBe(true);
+  expect(needsPrivacyLookup({ label: 'tracks', checkedAt: now - 30 * day }, now)).toBe(false);
+  expect(needsPrivacyLookup({ label: 'unknown', checkedAt: now }, now)).toBe(false);
+  expect(needsPrivacyLookup({ label: 'unknown', checkedAt: now - 11 * 60_000 }, now)).toBe(true);
+});
+
+test('hide ads combines privacy labels with listing text and other filters', () => {
+  const textAds = parseApp({ trackId: 20, trackName: 'Text Ads', releaseDate: iso(10), price: 0, description: 'Free with ads.' }, 0)!;
+  const plain = parseApp({ trackId: 21, trackName: 'Plain', releaseDate: iso(10), price: 0, description: 'A simple tool.' }, 0)!;
+  const paidTracked = parseApp({ trackId: 22, trackName: 'Paid Tracked', releaseDate: iso(10), price: 2.99, description: 'A focused tool.' }, 0)!;
+  const linkedFree = parseApp({ trackId: 23, trackName: 'Linked Free', releaseDate: iso(10), price: 0, description: 'A chat app.' }, 0)!;
+  const cleanTextAds = parseApp({ trackId: 24, trackName: 'Old Ads', releaseDate: iso(10), price: 0, description: 'Free with ads.' }, 0)!;
+  const apps = [textAds, plain, paidTracked, linkedFree, cleanTextAds];
+  const now = Date.now();
+  const privacy: Record<string, PrivacyEntry> = {
+    '20': { label: 'none', checkedAt: now },
+    '21': { label: 'unknown', checkedAt: now },
+    '22': { label: 'tracks', checkedAt: now },
+    '23': { label: 'linked', checkedAt: now },
+    '24': { label: 'unknown', checkedAt: now },
+  };
+  expect(applyFilters(apps, { ...DEFAULT_FILTERS, hideAds: true }, now, privacy).map((a) => a.id)).toEqual(['20', '21']);
+  expect(applyFilters(apps, { ...DEFAULT_FILTERS, hideAds: true, pricing: 'free' }, now, privacy).map((a) => a.id)).toEqual(['20', '21']);
+  expect(applyFilters(apps, { ...DEFAULT_FILTERS, hideAds: true, pricing: 'one_time' }, now, privacy)).toEqual([]);
+  expect(applyFilters(apps, { ...DEFAULT_FILTERS, hideAds: true }, now).map((a) => a.id)).toEqual(['21', '22', '23']);
 });

@@ -6,11 +6,12 @@ import { ActivityIndicator, Alert, Pressable, Share, ScrollView, StyleSheet, Tex
 import { Colors, Radius } from '@/constants/theme';
 import { Fonts } from '@/constants/Typography';
 import {
+  AD_REASON_TEXT,
   CATEGORIES,
   PRICING_OPTIONS,
   RELEASE_OPTIONS,
+  adEstimate,
   formatDate,
-  hasLikelyAds,
   pricingLabel,
   releaseStatus,
   STATUS_LABEL,
@@ -59,7 +60,7 @@ const SORTS: { id: ListFilters['sort']; label: string }[] = [
   { id: 'oldest', label: 'Oldest to Newest' },
 ];
 
-export function FilterBar({ filters, onChange, showCategory, showAdsFilter }: { filters: ListFilters; onChange: (f: ListFilters) => void; showCategory: boolean; showAdsFilter?: boolean }) {
+export function FilterBar({ filters, onChange, showCategory, showAdsFilter, checkingPrivacy }: { filters: ListFilters; onChange: (f: ListFilters) => void; showCategory: boolean; showAdsFilter?: boolean; checkingPrivacy?: boolean }) {
   const [open, setOpen] = useState(false);
   const cat = CATEGORIES.find((c) => c.id === filters.categoryId) ?? CATEGORIES[0];
   const pricing = PRICING_OPTIONS.find((p) => p.id === filters.pricing) ?? PRICING_OPTIONS[0];
@@ -82,7 +83,10 @@ export function FilterBar({ filters, onChange, showCategory, showAdsFilter }: { 
         </ScrollView>
       )}
       {showAdsFilter && (
-        <Text style={s.adsNote} testID="ads-note">Ads are estimated from the listing text. The App Store does not provide ad data.</Text>
+        <Text style={s.adsNote} testID="ads-note">Ads are estimated from the listing text and the App Store privacy label.</Text>
+      )}
+      {showAdsFilter && checkingPrivacy && (
+        <Text style={s.adsNote} testID="privacy-checking">Checking privacy labels…</Text>
       )}
       {open && showCategory && (
         <View style={s.dropdown}>
@@ -196,6 +200,8 @@ export function SaveErrorBanner() {
 export const AppRow = memo(function AppRow({ app, from }: { app: AppRecord; from: 'search' | 'safari' | 'bookmarks' }) {
   const router = useRouter();
   const status = releaseStatus(app);
+  const privacyLabel = useAppStore((st) => st.privacy[app.id]?.label);
+  const ads = adEstimate(app, privacyLabel);
   return (
     <View style={s.cardWrap}>
     <Pressable
@@ -222,7 +228,7 @@ export const AppRow = memo(function AppRow({ app, from }: { app: AppRecord; from
         <View style={s.badges}>
           {app.safari && <Badge text="Safari Add-on" color={Colors.oneTime} />}
           <PriceBadge app={app} />
-          {hasLikelyAds(app) && <Badge text="Likely Ads" color="" outline />}
+          {ads.likelyAds && ads.reason && <Badge text={`Likely Ads · ${AD_REASON_TEXT[ads.reason]}`} color="" outline />}
         </View>
       </View>
     </Pressable>
