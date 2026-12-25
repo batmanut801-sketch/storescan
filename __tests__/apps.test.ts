@@ -1,5 +1,5 @@
 import { AD_REASON_TEXT, adEstimate, applyFilters, detectLikelyAds, DEFAULT_FILTERS, hasLikelyAds, parseApp, releaseStatus } from '@/lib/apps';
-import { needsPrivacyLookup, privacyLabelFromHtml } from '@/lib/privacy';
+import { lookupPrivacyLabel, needsPrivacyLookup, privacyLabelFromHtml } from '@/lib/privacy';
 import type { PrivacyEntry } from '@/store/types';
 
 const day = 86_400_000;
@@ -83,8 +83,10 @@ test('privacy label parsing and retry timing', () => {
   const now = Date.now();
   expect(needsPrivacyLookup(undefined, now)).toBe(true);
   expect(needsPrivacyLookup({ label: 'tracks', checkedAt: now - 30 * day }, now)).toBe(false);
-  expect(needsPrivacyLookup({ label: 'unknown', checkedAt: now }, now)).toBe(false);
-  expect(needsPrivacyLookup({ label: 'unknown', checkedAt: now - 11 * 60_000 }, now)).toBe(true);
+  expect(needsPrivacyLookup({ label: 'unknown', checkedAt: now, failure: 'no-label' }, now)).toBe(false);
+  expect(needsPrivacyLookup({ label: 'unknown', checkedAt: now - 11 * 60_000, failure: 'no-label' }, now)).toBe(true);
+  // A failed lookup saved before failure codes existed is tried again at once.
+  expect(needsPrivacyLookup({ label: 'unknown', checkedAt: now }, now)).toBe(true);
 });
 
 test('hide ads combines privacy labels with listing text and other filters', () => {
@@ -106,4 +108,72 @@ test('hide ads combines privacy labels with listing text and other filters', () 
   expect(applyFilters(apps, { ...DEFAULT_FILTERS, hideAds: true, pricing: 'free' }, now, privacy).map((a) => a.id)).toEqual(['20', '21']);
   expect(applyFilters(apps, { ...DEFAULT_FILTERS, hideAds: true, pricing: 'one_time' }, now, privacy)).toEqual([]);
   expect(applyFilters(apps, { ...DEFAULT_FILTERS, hideAds: true }, now).map((a) => a.id)).toEqual(['21', '22', '23']);
+});
+
+const NO_LABEL_PAGE = '<html><body>No privacy label</body></html>';
+const page = (body: string, init: { status?: number; url?: string } = {}): Response => {
+  const status = init.status ?? 200;
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    url: init.url ?? 'https://apps.apple.com/us/app/test/id1',
+    text: async () => body,
+  } as unknown as Response;
+};
+
+test('privacy fetch tries the plain request, then the desktop User-Agent, then the English URL', async () => {
+  const fetchFn = jest.fn()
+    .mockResolvedValueOnce(page(NO_LABEL_PAGE))
+    .mockResolvedValueOnce(page(NO_LABEL_PAGE))
+    .mockResolvedValueOnce(page('<div aria-label="Data Used to Track You"></div>'));
+  const result = await lookupPrivacyLabel('310633997', fetchFn as unknown as typeof fetch);
+  expect(result).toEqual({ label: 'tracks' });
+  expect(fetchFn).toHaveBeenCalledTimes(3);
+  const calls = fetchFn.mock.calls;
+  expect(calls[0][0]).toBe('https://apps.apple.com/us/app/id310633997');
+  expect((calls[0][1] as RequestInit).headers).toBeUndefined();
+  expect(calls[1][0]).toBe('https://apps.apple.com/us/app/id310633997');
+  expect(((calls[1][1] as RequestInit).headers as Record<string, string>)['User-Agent']).toMatch(/Macintosh/);
+  expect(calls[2][0]).toBe('https://apps.apple.com/us/app/id310633997?l=en-US');
+  expect(((calls[2][1] as RequestInit).headers as Record<string, string>)['User-Agent']).toMatch(/Macintosh/);
+});
+
+test('privacy fetch stops at the first page with a label', async () => {
+  const fetchFn = jest.fn().mockResolvedValueOnce(page('<div aria-label="Data Not Collected"></div>'));
+  const result = await lookupPrivacyLabel('42', fetchFn as unknown as typeof fetch);
+  expect(result).toEqual({ label: 'none' });
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+  expect((fetchFn.mock.calls[0][1] as RequestInit).headers).toBeUndefined();
+});
+
+test('privacy fetch treats a redirect to the App Store app or a failed request as a failure and retries', async () => {
+  const fetchFn = jest.fn()
+    .mockResolvedValueOnce(page('', { url: 'itms-appss://apps.apple.com/us/app/id42' }))
+    .mockRejectedValueOnce(new TypeError('Unsupported URL'))
+    .mockResolvedValueOnce(page('<div aria-label="Data Linked to You"></div>'));
+  const result = await lookupPrivacyLabel('42', fetchFn as unknown as typeof fetch);
+  expect(result).toEqual({ label: 'linked' });
+  expect(fetchFn).toHaveBeenCalledTimes(3);
+  expect(fetchFn.mock.calls.map((c) => c[0])).toEqual([
+    'https://apps.apple.com/us/app/id42',
+    'https://apps.apple.com/us/app/id42',
+    'https://apps.apple.com/us/app/id42?l=en-US',
+  ]);
+  expect(((fetchFn.mock.calls[1][1] as RequestInit).headers as Record<string, string>)['User-Agent']).toMatch(/Macintosh/);
+});
+
+test('privacy lookup failures return a reason code and 403 or 429 stops at once', async () => {
+  const noLabel = jest.fn().mockResolvedValue(page(NO_LABEL_PAGE));
+  expect(await lookupPrivacyLabel('7', noLabel as unknown as typeof fetch)).toEqual({ label: 'unknown', failure: 'no-label' });
+  expect(noLabel).toHaveBeenCalledTimes(3);
+  const timedOut = jest.fn().mockRejectedValue(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+  expect(await lookupPrivacyLabel('7', timedOut as unknown as typeof fetch)).toEqual({ label: 'unknown', failure: 'timeout' });
+  expect(timedOut).toHaveBeenCalledTimes(3);
+  const serverError = jest.fn().mockResolvedValue(page('', { status: 500 }));
+  expect(await lookupPrivacyLabel('7', serverError as unknown as typeof fetch)).toEqual({ label: 'unknown', failure: 'http' });
+  for (const status of [403, 429]) {
+    const blocked = jest.fn().mockResolvedValue(page('', { status }));
+    expect(await lookupPrivacyLabel('7', blocked as unknown as typeof fetch)).toEqual({ label: 'unknown', failure: 'blocked' });
+    expect(blocked).toHaveBeenCalledTimes(1);
+  }
 });
