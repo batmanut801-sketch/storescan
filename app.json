@@ -2,7 +2,7 @@
   "expo": {
     "name": "Storescan",
     "slug": "storescan",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "fastshot-ca1a9275-5aac-40f5-8ffb-44e07e929536",
@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "buildNumber": "2",
+      "buildNumber": "3",
       "bundleIdentifier": "com.anonymous.storescan"
     },
     "android": {

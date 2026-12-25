@@ -2,6 +2,8 @@ import type {
   AppRecord,
   ListFilters,
   PricingFilter,
+  PrivacyEntry,
+  PrivacyLabel,
   ReleaseFilter,
   ReleaseStatus,
 } from '@/store/types';
@@ -85,9 +87,38 @@ export function detectLikelyAds(description: string, price: number): boolean {
   return ADS_SHOWN_RE.test(text.replace(ADS_NEGATED_RE, ' '));
 }
 
+export type AdReason = 'tracks' | 'linked' | 'text';
+export type AdSource = 'privacy' | 'text' | 'unknown';
+
+export interface AdEstimate {
+  likelyAds: boolean;
+  reason?: AdReason;
+  /** 'unknown' means the privacy lookup failed, so the listing-text guess was used. */
+  source: AdSource;
+}
+
+export const AD_REASON_TEXT: Record<AdReason, string> = {
+  tracks: 'tracks you',
+  linked: 'linked data',
+  text: 'text says ads',
+};
+
+/**
+ * Combined ad guess. A loaded privacy label decides first: tracking or linked data flags the app,
+ * and neither section clears it. When the label is missing or the lookup failed, listing text decides.
+ */
+export function adEstimate(app: AppRecord, privacy?: PrivacyLabel): AdEstimate {
+  if (privacy === 'tracks') return { likelyAds: true, reason: 'tracks', source: 'privacy' };
+  if (privacy === 'linked') return { likelyAds: true, reason: 'linked', source: 'privacy' };
+  if (privacy === 'none') return { likelyAds: false, source: 'privacy' };
+  const textAds = app.likelyAdSupported ?? detectLikelyAds(app.description, app.price);
+  const source: AdSource = privacy === 'unknown' ? 'unknown' : 'text';
+  return textAds ? { likelyAds: true, reason: 'text', source } : { likelyAds: false, source };
+}
+
 /** The saved flag, or an estimate from the listing when an older saved list has no flag. */
-export function hasLikelyAds(app: AppRecord): boolean {
-  return app.likelyAdSupported ?? detectLikelyAds(app.description, app.price);
+export function hasLikelyAds(app: AppRecord, privacy?: PrivacyLabel): boolean {
+  return adEstimate(app, privacy).likelyAds;
 }
 
 interface RawApp {
@@ -177,13 +208,14 @@ export function applyFilters(
   apps: AppRecord[],
   f: ListFilters,
   now: number = Date.now(),
+  privacy: Record<string, PrivacyEntry> = {},
 ): AppRecord[] {
   const category = CATEGORIES.find((c) => c.id === f.categoryId);
   const tokens = f.query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const out = apps.filter((a) => {
     if (category?.genreId && a.category !== category.label) return false;
     if (f.pricing !== 'all' && pricingOf(a) !== f.pricing) return false;
-    if (f.hideAds && hasLikelyAds(a)) return false;
+    if (f.hideAds && hasLikelyAds(a, privacy[a.id]?.label)) return false;
     if (f.release !== 'all' && !matchesRelease(a, f.release, now)) return false;
     if (tokens.length > 0) {
       const hay = `${a.name} ${a.description} ${a.category} ${a.developer}`.toLowerCase();
