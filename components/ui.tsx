@@ -16,6 +16,7 @@ import {
   releaseStatus,
   STATUS_LABEL,
 } from '@/lib/apps';
+import type { PrivacyProgress } from '@/hooks/usePrivacyLabels';
 import { useAppStore } from '@/store/useAppStore';
 import { retrySaving } from '@/store/useAppStore';
 import { useStorageStatus } from '@/store/storage';
@@ -60,7 +61,7 @@ const SORTS: { id: ListFilters['sort']; label: string }[] = [
   { id: 'oldest', label: 'Oldest to Newest' },
 ];
 
-export function FilterBar({ filters, onChange, showCategory, showAdsFilter, checkingPrivacy }: { filters: ListFilters; onChange: (f: ListFilters) => void; showCategory: boolean; showAdsFilter?: boolean; checkingPrivacy?: boolean }) {
+export function FilterBar({ filters, onChange, showCategory, showAdsFilter, privacyProgress }: { filters: ListFilters; onChange: (f: ListFilters) => void; showCategory: boolean; showAdsFilter?: boolean; privacyProgress?: PrivacyProgress }) {
   const [open, setOpen] = useState(false);
   const cat = CATEGORIES.find((c) => c.id === filters.categoryId) ?? CATEGORIES[0];
   const pricing = PRICING_OPTIONS.find((p) => p.id === filters.pricing) ?? PRICING_OPTIONS[0];
@@ -85,8 +86,13 @@ export function FilterBar({ filters, onChange, showCategory, showAdsFilter, chec
       {showAdsFilter && (
         <Text style={s.adsNote} testID="ads-note">Ads are estimated from the listing text and the App Store privacy label.</Text>
       )}
-      {showAdsFilter && checkingPrivacy && (
-        <Text style={s.adsNote} testID="privacy-checking">Checking privacy labels…</Text>
+      {showAdsFilter && privacyProgress?.checking && (
+        <Text style={s.adsNote} testID="privacy-checking">Checking privacy labels… {privacyProgress.done} of {privacyProgress.total}</Text>
+      )}
+      {showAdsFilter && privacyProgress && privacyProgress.failed > 0 && (
+        <Text style={s.adsNote} testID="privacy-unavailable">
+          {`Labels unavailable for ${privacyProgress.failed} ${privacyProgress.failed === 1 ? 'app' : 'apps'} (kept unless the text says ads)${privacyProgress.failure ? ` · reason: ${privacyProgress.failure}` : ''}`}
+        </Text>
       )}
       {open && showCategory && (
         <View style={s.dropdown}>
