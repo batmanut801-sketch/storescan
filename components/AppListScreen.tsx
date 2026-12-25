@@ -22,7 +22,7 @@ export function AppListScreen({ kind }: { kind: ListKind }) {
       <Text style={styles.title}>{isSafari ? 'Safari Add-ons' : 'Search'}</Text>
       <SaveErrorBanner />
       <SearchBar testID="search-input" value={filters.query} onChange={(query) => setFilters((f) => ({ ...f, query }))} placeholder={isSafari ? 'Search Safari add-ons...' : 'Search iOS apps...'} />
-      <FilterBar filters={filters} onChange={setFilters} showCategory={!isSafari} />
+      <FilterBar filters={filters} onChange={setFilters} showCategory={!isSafari} showAdsFilter={!isSafari} />
       {updatedAt !== null && (
         <Text style={styles.updated} testID="last-updated">
           {error ? `Showing saved results · last updated ${timeLabel(updatedAt)}` : `Last updated ${timeLabel(updatedAt)}`}

@@ -13,6 +13,7 @@ App rows show rank, icon, name, developer, rating, category, release date, statu
 ## Filters
 
 - **Price** — All Pricing, Free, or One-Time Purchase.
+- **Hide apps with ads** — Hides free apps whose listing text likely mentions ads (for example "ad-supported", "free with ads" or "remove ads"). The App Store does not provide real ad data, so this is an estimate from the listing text. Paid apps are not flagged.
 - **Category** — All Categories, Utilities, Productivity, Photo & Video, Finance, Health & Fitness, Developer Tools, Education, Entertainment.
 - **Release status** — All, New Releases, Recently Updated New Releases, Older Updated.
 - **Sort** — Rank, Newest to Oldest, or Oldest to Newest, using either the release date or the last update date.

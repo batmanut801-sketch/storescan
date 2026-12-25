@@ -12,6 +12,8 @@ export interface AppRecord {
   description: string;
   storeUrl: string;
   safari: boolean;
+  /** Best-effort guess that a free app shows ads; the App Store API has no ad field. */
+  likelyAdSupported?: boolean;
   /** Average user rating 0-5 and number of ratings; absent when unrated. */
   rating?: number;
   ratingCount?: number;
@@ -32,6 +34,7 @@ export interface ListFilters {
   basis: DateBasis;
   release: ReleaseFilter;
   pricing: PricingFilter;
+  hideAds: boolean;
 }
 
 export interface CacheEntry {

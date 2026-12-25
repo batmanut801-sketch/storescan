@@ -2,18 +2,20 @@
   "expo": {
     "name": "Storescan",
     "slug": "storescan",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "fastshot-ca1a9275-5aac-40f5-8ffb-44e07e929536",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "buildNumber": "2",
+      "bundleIdentifier": "com.anonymous.storescan"
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/icon.png",
+        "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#10192b"
       },
       "edgeToEdgeEnabled": true

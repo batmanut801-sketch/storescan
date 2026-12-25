@@ -31,9 +31,9 @@ export function useAppList(kind: ListKind, query: string, categoryId: string) {
 
   useEffect(() => {
     const entry = useAppStore.getState().cache[key];
-    // Lists saved before ratings were read have no rating count, so they are fetched again.
-    const hasRatings = entry?.apps.every((a) => typeof a.ratingCount === 'number') ?? false;
-    if (tick === 0 && entry && hasRatings && Date.now() - entry.updatedAt < FRESH_MS) return;
+    // Lists saved before ratings or ad estimates were added lack those fields, so they are fetched again.
+    const complete = entry?.apps.every((a) => typeof a.ratingCount === 'number' && typeof a.likelyAdSupported === 'boolean') ?? false;
+    if (tick === 0 && entry && complete && Date.now() - entry.updatedAt < FRESH_MS) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
