@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to create or update'
+        description: 'Optional release tag (defaults to the app version)'
         required: false
-        default: 'ipa-3'
+        default: ''
   push:
     branches: [main]
     paths:
@@ -108,15 +108,22 @@ jobs:
       - name: Upload Storescan.ipa to release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.inputs.tag || 'ipa-3' }}
+          TAG_INPUT: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
+          VERSION="$(node -p "require('./app.json').expo.version")"
+          BUILD="$(node -p "require('./app.json').expo.ios.buildNumber")"
+          TAG="${TAG_INPUT:-$VERSION}"
+          TITLE="Storescan ${VERSION} (${BUILD}) (unsigned IPA)"
+          NOTES="Unsigned iOS build of Storescan, version ${VERSION} (build ${BUILD}). Download Storescan.ipa and sign it with your own signer before installing."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" Storescan.ipa --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
             gh release create "$TAG" Storescan.ipa \
               --target "${{ github.sha }}" \
-              --title "Storescan $TAG (unsigned)" \
-              --notes "Unsigned iOS build of Storescan. Download Storescan.ipa and sign it with your own signer before installing."
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
           fi
-          gh release view "$TAG" --json tagName,assets,url
+          gh release view "$TAG" --json tagName,name,assets,url
